@@ -158,3 +158,6 @@ body.big{--sh:86svh}
 .morebtn{display:none}
 @media(max-width:899px){#seatcard:not(.open) .why p:first-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-bottom:2px}#seatcard:not(.open) .kit{display:none}.morebtn{display:block;min-height:44px;padding:0 8px 0 0;margin:-8px 0 0;color:var(--see);font-weight:700;font-size:var(--f2);text-decoration:underline;text-underline-offset:3px}.morebtn[hidden]{display:none}}
 @media(max-width:899px) and (orientation:portrait){body.seatmode:not(.big):not(.nostage){--sh:clamp(320px,46svh,520px)}}
+
+/* the departures board on the Trips page */
+#boardframe{display:block;width:100%;height:min(86svh,920px);min-height:520px;border:0;border-radius:14px;background:#101216}
