@@ -15,7 +15,7 @@ How he was made to sound like a person (27 December 2026). Keep these, so new cl
 70% bm_george + 30% bm_fable, 0.92 speed (about 150 words a minute), the pause after each sentence stretched to about half a second,
 numbers and units said as words ("one point nine metres"), rumble cut, a little warmth, loudness matched, 64 kbps mono."""
 import json,re,subprocess,sys,os,hashlib,numpy as np,soundfile as sf
-CLONE,M=sys.argv[1].rstrip('/')+'/',sys.argv[2]; A=sys.argv[3:]; T=json.load(open(A[1],encoding='utf8')) if A and A[0]=='--file' else A
+CLONE,M=sys.argv[1].rstrip('/')+'/',sys.argv[2]; A=sys.argv[3:]; TEXTS=json.load(open(A[1],encoding='utf8')) if A and A[0]=='--file' else A
 VOICE=[('bm_george',.7),('bm_fable',.3)];SPEED=.92
 W='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split();T='twenty thirty forty fifty sixty seventy eighty ninety'.split()
 def num(n):
@@ -57,7 +57,7 @@ def breathe(a,sr,lo=.2,scale=1.7,cap=.62,floor=.42):
     out.append(a[last*hop:]); return np.concatenate(out)
 CHAIN='highpass=f=70,equalizer=f=170:t=q:w=0.9:g=1.5,equalizer=f=3200:t=q:w=1.2:g=1.5,equalizer=f=7200:t=q:w=2:g=-1.5,acompressor=threshold=-21dB:ratio=2:attack=12:release=160:makeup=1.5,loudnorm=I=-16:TP=-1.5:LRA=11'
 P=CLONE+'voice/said.json'; said=json.load(open(P,encoding='utf8')); k=None; made=0
-for t in T:
+for t in TEXTS:
     if t in said and os.path.exists(CLONE+'voice/'+said[t]+'.mp3'): continue
     if not k:
         from kokoro_onnx import Kokoro; k=Kokoro(M+'/kokoro.onnx',M+'/voices.bin'); voice=sum(k.get_voice_style(n)*w for n,w in VOICE)
