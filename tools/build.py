@@ -6,6 +6,7 @@
 import sys,os,re,json,shutil,glob
 from datetime import datetime,timezone
 SRC,OUT=[a.rstrip('/')+'/' for a in sys.argv[1:3]]
+HOME='GB'; AIRPORTS=SRC+'data/airports.csv'
 for f in os.listdir(OUT):
     if f not in('.git',): (shutil.rmtree if os.path.isdir(OUT+f) else os.remove)(OUT+f)
 for f in 'index.html style.css airframe.js sky.js stage.js layout.js cabin.js seat3d.js fit.js core.js words.js globe.js views.js labels.js keys.js world.js passport.js book.js app.js icon-180.png icon-512.png'.split(): shutil.copy(SRC+f,OUT+f)
@@ -19,17 +20,21 @@ P=[p for p in json.load(open(SRC+'data/places.json',encoding='utf8')) if not p['
 json.dump(P,open(OUT+'data/places.json','w',encoding='utf8'),ensure_ascii=False)
 # his trips, as examples
 M=json.load(open(SRC+'mine.json',encoding='utf8')); now=datetime.now(timezone.utc); T=[]; cabs=set()
-for f in [*M.get('flown',[]),*M['flights']]:
-    if not f.get('dep') or not f.get('arr'): continue
-    if f['dep'][:4]<'2027': continue   # he wants nothing from before 2027 on the public list
-    dep,arr=f['dep'],f['arr']; landed=datetime.fromisoformat(arr)<now
-    t={'id':f"t-{f['from']}-{f['to']}-{dep[5:7]}{dep[8:10]}{dep[2:4]}".lower(),'al':f['al'],'from':f['from'],'to':f['to'],'day':dep[:10]}
-    for k in('plane','cab','via'):
-        if f.get(k): t[k]=f[k]
-    if landed: t.update(eg=2,time=dep[11:16],end=arr[11:16]); t.update({'no':f['no']} if f.get('no') else {})
-    else: t['eg']=1
-    if t.get('cab'): cabs.add(t['cab'])
-    T.append(t)
+CC={l.split(',')[0]:l.split(',')[2] for l in open(AIRPORTS,encoding='utf8').read().split('\n')[1:] if l.count(',')>3}   # airport -> country
+G=[]; g=[]
+for f in sorted([f for f in M['flights'] if f.get('dep') and f.get('arr') and f['dep'][:4]>='2027'],key=lambda f:datetime.fromisoformat(f['dep'])):
+    g.append(f)
+    if CC.get(f['to'])==HOME: G.append(g); g=[]        # a trip ends when a flight lands back in his own country
+if g: G.append(g)
+for g in G:
+    if datetime.fromisoformat(g[-1]['arr'])<now: continue          # the trip is over: he wants it off the public list
+    for f in g:
+        dep=f['dep']; t={'id':f"t-{f['from']}-{f['to']}-{dep[5:7]}{dep[8:10]}{dep[2:4]}".lower(),'al':f['al'],'from':f['from'],'to':f['to'],'day':dep[:10]}
+        for k in('plane','cab','via'):
+            if f.get(k): t[k]=f[k]
+        t['eg']=1                                                  # route, date and plane only: never a flight number or a time
+        if t.get('cab'): cabs.add(t['cab'])
+        T.append(t)
 assert len({t['id'] for t in T})==len(T)
 C=M['more'].get('cabins',{})
 NOS=[f['no'] for f in M['flights'] if f.get('no')]
@@ -40,7 +45,7 @@ def clean(o):   # sources that name one of his flights (a guide's page about tha
         return [x for x in map(clean,o) if x is not None]
     return o
 json.dump({'flights':T,'cabins':clean({k:C[k] for k in sorted(cabs) if k in C}),'board':clean(M['more'].get('board',{}))},open(OUT+'trips.json','w',encoding='utf8'),ensure_ascii=False,separators=(',',':'))
-open(OUT+'edition.js','w',encoding='utf8').write("/* edition.js: the public KnowMyFlight. The tool works for anyone and starts empty. trips.json lists the builder's own trips as examples: no flight number or time until a flight has landed. */\nwindow.EDITION = { key: 'kmf-public', ground: 'g/', home: 'alps', trips: 'trips.json', egName: 'Troy' };\n")
+open(OUT+'edition.js','w',encoding='utf8').write("/* edition.js: the public KnowMyFlight. The tool works for anyone and starts empty. trips.json lists the builder's own trips as examples: no flight number or time until a flight has landed. */\nwindow.EDITION = { key: 'kmf-public', ground: 'g/', home: 'alps', trips: 'trips.json', egName: 'Troy', egHome: 'GB' };\n")
 def sub(f,pairs):
     s=open(OUT+f,encoding='utf8').read()
     for a,b in pairs:
@@ -70,15 +75,13 @@ def swap(f,pairs):
     open(OUT+f,'w',encoding='utf8').write(t)
 swap('views.js',[(", ['passport', 'pass', 'Passport']]",", ['trips', 'trips', 'Trips']]"),
  ("const ICON = { pass:","const ICON = { trips: '<path d=\"M5 19.500c3.500-9.500 10.500-1 14-10.500\"/><circle cx=\"5\" cy=\"19.500\" r=\"1.700\"/><circle cx=\"19\" cy=\"9\" r=\"1.700\"/>', pass:"),
- ("const egs = (L, now, who) => {","const egs = (L, now, who, all) => {"),
- ("${up.length ? box(up.slice(0, 6), 'Next flights') : ''}${up.length > 6 ?","${up.length ? box(all ? up : up.slice(0, 6), 'Next flights') : ''}${!all && up.length > 6 ?"),
- ("<h2>${who ? E(poss(who)) + ' next flights' : 'Flights to look at'}</h2>","<${all ? 'h1' : 'h2'}>${who ? E(poss(who)) + ' next flights' : 'Flights to look at'}</${all ? 'h1' : 'h2'}>"),
- ("${done.length ? `<h3>Flown</h3>${box(done, 'Flown')}` : ''}</section>","${done.length ? `<h3>Flown</h3>${box(done, 'Flown')}` : ''}${all ? `<p class=\"row\"><a class=\"btn alt\" href=\"https://troyhill07.github.io/Departures/\">See the year on the departures board</a></p>` : ''}</section>"),
  ("const shelf = o => `<section class=\"band f shelf\">","const shelf = o => '', shelf0 = o => `<section class=\"band f shelf\">"),
  ("${s ? `<a class=\"btn alt sm\" href=\"#passport\">See the passport</a>` : ''}",""),
  ("your height, the name on your passport and your last four look-ups","your height and your last four look-ups"),
  ("Pictures, passports and videos you make are yours to post. Please do not pass them off as real travel documents.","Pictures you make are yours to post.")])
-swap('app.js',[("const egs = t => ED.eg && ED.eg.length ? V.egs(ED.eg.map(make).filter(Boolean), t, ED.egName || '') : '';","const egs = (t, all) => ED.eg && ED.eg.length ? V.egs(ED.eg.map(make).filter(Boolean), t, ED.egName || '', all) : '';"),
+EGS='/* the builder\'s own trips, as examples to open. A trip ends when a flight lands back in the home country, and its flights leave the list then */ const egs = (L, now, who, all, home) => { const day = x => C.fmt(x.dep, x.A.tz, { day: \'numeric\', month: \'short\' }).toUpperCase().replace(\'SEPT\', \'SEP\'), left = x => { const n = Math.floor((x.dep - now) / 864e5); return n > 0 ? n + \' d\' : \'Soon\' }, row = x => `<button type="button" data-do="eg" data-v="${E(x.id)}"><b>${day(x)}</b><span>${E(short(x.A.name))} to ${E(short(x.B.name))}<small>${E(x.al.n)} · ${E(x.p.name)}</small></span><i>${x.arr < now ? \'Flown\' : left(x)}</i></button>`, T = []; let g = []; L.forEach(x => {   /* in the order given: with no times, two flights on one day cannot be sorted here */ g.push(x); if (x.B.cc === home) { T.push(g); g = [] } }); if (g.length) T.push(g); const vis = T.filter(g => g[g.length - 1].arr >= now).flat(), up = vis.filter(x => x.arr >= now), box = (l, k) => `<div class="dep trips" role="group" aria-label="${k}">${l.map(row).join(\'\')}</div>`, H = all ? \'h1\' : \'h2\'; if (!vis.length) return \'\'; return `<section class="band walled" id="egs"><${H}>${who ? E(poss(who)) + \' next flights\' : \'Flights to look at\'}</${H}><p class="small">Real routes, dates and planes. Tap one to see the plane and its best seats. Flight numbers and times are left out, and a trip leaves this list when it ends.</p>${all ? box(vis, \'Flights\') : box(up.slice(0, 6), \'Next flights\') + (up.length > 6 ? `<details class="more"><summary>Show the other ${up.length - 6}</summary>${box(up.slice(6), \'Later flights\')}</details>` : \'\')}${all ? `<p class="row"><a class="btn alt" href="https://troyhill07.github.io/Departures/">See the year on the departures board</a></p>` : \'\'}</section>` }; return { egs, pass, room6,'
+t=open(OUT+'views.js',encoding='utf8').read(); a=t.index("/* the builder's own trips, as examples to open */ const egs = "); b=t.index('return { egs, pass, room6,')+len('return { egs, pass, room6,'); open(OUT+'views.js','w',encoding='utf8').write(t[:a]+EGS+t[b:])
+swap('app.js',[("const egs = t => ED.eg && ED.eg.length ? V.egs(ED.eg.map(make).filter(Boolean), t, ED.egName || '') : '';","const egs = (t, all) => ED.eg && ED.eg.length ? V.egs(ED.eg.map(make).filter(Boolean), t, ED.egName || '', all, ED.egHome || 'GB') : '';"),
  ("else if (h === 'classes') { stageOn(0);","else if (h === 'trips') { stageOn(0); title('Trips'); put(egs(now(), 1) + foot()) } else if (h === 'classes') { stageOn(0);"),
  ("classes: 'classes', log: 'passport'","classes: 'classes', trips: 'trips', log: 'passport'"),
  ("const go = async (keep) => {","const go = async (keep) => { if (/^#(log|passport|hotels|world|world-hotels)$/.test(location.hash)) history.replaceState(null, '', '#home');")])
