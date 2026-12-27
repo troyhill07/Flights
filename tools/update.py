@@ -15,7 +15,8 @@ Rules he set, 27 December 2026. Keep them:
     by itself that day, and the next run of this file takes them out of trips.json.
   - Every flight shows route, date and plane only: never a flight number, times, seat, class or note.
   - No hotels, no passport page, no prices, never a booking reference. His name is on the list of trips only.
-  - The fourth tab is Trips: every flight on one page, with a link to his Departures Board.
+  - The fourth tab is Trips: his Departures Board itself, shown live from https://troyhill07.github.io/Departures/,
+    so a change to the board shows here with nothing to do. The first page keeps a short list of his next flights.
 The public site's own code is a patched copy of his site made that day. tools/build.py (branch main) rebuilds all of it
 from a full copy of the live files, and is only needed when the tool itself should change."""
 import sys,os,re,json,shutil
