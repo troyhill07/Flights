@@ -8,12 +8,19 @@ from datetime import datetime,timezone
 SRC,OUT=[a.rstrip('/')+'/' for a in sys.argv[1:3]]
 HOME='GB'; AIRPORTS=SRC+'data/airports.csv'
 for f in os.listdir(OUT):
-    if f not in('.git',): (shutil.rmtree if os.path.isdir(OUT+f) else os.remove)(OUT+f)
+    if f not in('.git','voice'): (shutil.rmtree if os.path.isdir(OUT+f) else os.remove)(OUT+f)
 for f in 'index.html style.css airframe.js sky.js stage.js layout.js cabin.js seat3d.js fit.js core.js words.js globe.js views.js labels.js keys.js world.js passport.js book.js app.js icon-180.png icon-512.png'.split(): shutil.copy(SRC+f,OUT+f)
 os.makedirs(OUT+'data/codes'); os.makedirs(OUT+'g')
 for f in 'planes.json airlines.json airports.csv countries.json below.json below.png world.json'.split(): shutil.copy(SRC+'data/'+f,OUT+'data/'+f)
 for f in glob.glob(SRC+'data/codes/*.csv'): shutil.copy(f,OUT+'data/codes/')
-shutil.copytree(SRC+'voice',OUT+'voice')
+# George's recordings. The public site has many more than his own (every plane's tour, the cabin sentences, seat counts), and they live
+# in the public repository itself: voice/ is kept across a rebuild. Pass a third folder to replace it with a newer set.
+VOICE=(sys.argv[3].rstrip('/')+'/') if len(sys.argv)>3 else ''
+if VOICE or not os.path.exists(OUT+'voice/said.json'):
+    shutil.rmtree(OUT+'voice',ignore_errors=True); shutil.copytree(VOICE or SRC+'voice',OUT+'voice')
+_said=json.load(open(OUT+'voice/said.json',encoding='utf8')); assert all(os.path.exists(OUT+'voice/'+v+'.mp3') for v in _said.values()),'a recording named in voice/said.json is missing'
+for f in os.listdir(OUT+'voice'):
+    if f.endswith('.mp3') and f[:-4] not in set(_said.values()): os.remove(OUT+'voice/'+f)        # a clip nobody asks for any more
 for f in glob.glob(SRC+'g/*'):
     if not os.path.basename(f).startswith('m-'): shutil.copy(f,OUT+'g/')      # m-<flight>-<date> pictures belong to his own flights
 P=[p for p in json.load(open(SRC+'data/places.json',encoding='utf8')) if not p['id'].startswith('m-')]
