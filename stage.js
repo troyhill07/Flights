@@ -1,0 +1,93 @@
+/* stage.js: the 3D picture. It owns the renderer, the light, the camera and the three ways of looking:
+   outside (the whole plane), window (the view from a seat) and cabin (the roof off).
+   When nothing moves it redraws the same picture many times with tiny shifts and averages them, which gives cleaner edges and softer shadows than a 4K frame. */
+window.Stage = (canvas, opt = {}) => {
+const T = THREE, PI = Math.PI, D = PI / 180, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) };
+/* colours keep their hue when they get bright, so airline paint stays the right colour */
+T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', 'vec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure; float x = min( color.r, min( color.g, color.b ) ), o = x < .08 ? x - 6.25 * x * x : .04; color -= o; float p = max( color.r, max( color.g, color.b ) ); if ( p < .72 ) return color; float d = .28, n = 1. - d * d / ( p + d - .72 ); color *= n / p; float g = 1. - 1. / ( .12 * ( p - n ) + 1. ); return mix( color, vec3( n ), g ); }');
+const R = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!opt.keep }); R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.CustomToneMapping; R.localClippingEnabled = true; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.shadowMap.autoUpdate = false; R.autoClear = false;
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(28, 1, .3, 900), air = Airframe(T), sky = Sky(T, R), roof = new T.Plane(new T.Vector3(0, -1, 0), 60), still = matchMedia('(prefers-reduced-motion:reduce)');
+scene.add(sky.dome);
+const key = new T.DirectionalLight(0xffffff, 1), fill = new T.HemisphereLight(0xffffff, 0xffffff, 0); key.castShadow = true; scene.add(key, key.target, fill);
+const big = opt.big !== undefined ? opt.big : (innerWidth > 900 || (devicePixelRatio || 1) >= 3); key.shadow.mapSize.set(big ? 4096 : 2048, big ? 4096 : 2048); key.shadow.bias = -.0004; key.shadow.normalBias = .045; key.shadow.radius = 1.6;
+
+let room = null; /* the piece of cabin from seat3d.js, when one seat is looked at close up */
+let busy = 0; /* 1 while a 4K picture is drawn: nothing else may move the camera */
+let M = null, W = 1, H = 1, look = null, raf = 0, idle = 0, passes = 0, clock = 0, lastT = 0, drag = 0, shown = true;
+const now = { th: 2.6, ph: 1.4, dist: 90, x: 0, y: 0, z: 0, fov: 28, mode: 0, yaw: 0, pitch: 0, in: 0, lean: 0, tray: 0, ahead: 0, door: 0, dim: 0, gap: 0, you: 1, keep: 0 }, to = { ...now }, PASS = opt.passes || 24, most = () => room ? Math.max(PASS, opt.roomPasses || 40) : PASS, lim = () => room ? [room.min, room.max] : [6, 260];
+
+/* ---- averaging buffers for the still picture ---- */
+let bufA = null, bufB = null; const quad = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, blending: T.NoBlending, toneMapped: false, uniforms: { t: { value: null }, a: { value: 1 }, s: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D t;uniform float a,s;varying vec2 u;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}void main(){vec3 c=texture2D(t,u).rgb;if(s>.5){c=mix(12.92*c,1.055*pow(max(c,vec3(.0031308)),vec3(1./2.4))-.055,step(.0031308,c));c+=(h(gl_FragCoord.xy)-.5)/255.;}gl_FragColor=vec4(c,a);}' })), quadScene = new T.Scene(), quadCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; quadScene.add(quad);
+const target = (w, h, depth) => { const t = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: depth, stencilBuffer: false }); t.texture.generateMipmaps = false; if (depth) t.depthTexture = new T.DepthTexture(w, h, T.UnsignedIntType); return t };
+const paste = (tex, dst, alpha, srgb) => { const m = quad.material; m.uniforms.t.value = tex; m.uniforms.a.value = alpha; m.uniforms.s.value = srgb ? 1 : 0; m.blending = alpha < 1 ? T.CustomBlending : T.NoBlending; m.blendSrc = T.SrcAlphaFactor; m.blendDst = T.OneMinusSrcAlphaFactor; m.blendEquation = T.AddEquation; R.setRenderTarget(dst); R.render(quadScene, quadCam) };
+const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b) } return r };
+
+/* ---- light ---- */
+let L = null; const dress = () => { if (room) { R.toneMappingExposure = room.ex * (opt.gain || 1); return } if (!M || !L) return; const e = now.in; R.toneMappingExposure = lerp(L.ex * (opt.gain || 1), 1.04, e); key.color.copy(L.col).lerp(new T.Color(1, .97, .92), e); key.intensity = lerp(1.0, .62, e); fill.color.setRGB(1, 1, 1); fill.groundColor.setRGB(.62, .66, .7); fill.intensity = .74 * e; M.air.shine.forEach(m => m.envMapIntensity = lerp(1, .16, e)); sky.U.dim.value = e * .9; };
+const aim = (jx = 0, jy = 0, i = 0) => { if (room) { room.aim(jx, jy, i, now); R.shadowMap.needsUpdate = true; return } if (!M || !L) return; const o = M.air.o, c = new T.Vector3(0, 0, o.L * .5 - M.off), v = L.sun.clone().lerp(new T.Vector3(.35, .86, -.36), now.in).normalize(); if (now.in < .5) { const f = Math.max(0, .32 - v.y); if (f > 0) { v.y += f; v.normalize() } } const s = new T.Vector3().crossVectors(v, new T.Vector3(0, 1, .01)).normalize(), u = new T.Vector3().crossVectors(s, v); v.addScaledVector(s, jx).addScaledVector(u, jy).normalize(); key.target.position.copy(c); key.position.copy(c).addScaledVector(v, 120); const q = o.L * .56; Object.assign(key.shadow.camera, { left: -q, right: q, top: q, bottom: -q, near: 20, far: 220 }); key.shadow.camera.updateProjectionMatrix(); key.target.updateMatrixWorld(); key.updateMatrixWorld(); R.shadowMap.needsUpdate = true };
+
+/* ---- camera ---- */
+const place = () => {
+  const a = W / H; cam.aspect = a; cam.fov = now.fov; cam.updateProjectionMatrix();
+  if (now.mode > .5) { /* from a window seat */ const w = M.seatWin; cam.position.set(w.x, w.y, w.z); const y = now.yaw, p = now.pitch, s = Math.sign(w.x) || 1; cam.lookAt(w.x + s * Math.cos(y) * Math.cos(p), w.y + Math.sin(p), w.z + Math.sin(y) * Math.cos(p)); cam.near = .02 }
+  else { cam.near = room ? .05 : clamp(now.dist * .2, .3, 12); const d = now.dist; cam.position.set(now.x + d * Math.sin(now.ph) * Math.sin(now.th), now.y + d * Math.cos(now.ph), now.z + d * Math.sin(now.ph) * Math.cos(now.th)); cam.lookAt(now.x, now.y, now.z) }
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld(); sky.U.px.value = cam.fov * D / (H * R.getPixelRatio());
+};
+/* the opening view: three quarters from the front on the sunny side, the whole plane in the frame */
+const frame = (o = {}) => { const p = M.air.o, a = W / H, side = o.side || M.sideOf, th = o.th !== undefined ? o.th : PI - side * (o.turn || .74), ph = o.ph !== undefined ? o.ph : 1.4, fov = o.fov || (a < 1.2 ? 30 : 24), wide = Math.abs(Math.cos(th)) * p.span * .92 + Math.abs(Math.sin(th)) * p.L * .98, tall = p.H * 1.25 + wide * .22, k = Math.tan(fov * PI / 360); const dist = Math.max(wide / 2 / (k * a), tall / 2 / k) * (o.fit || .9) + p.L * .1; return { th, ph, fov, dist, x: 0, y: p.H * .13 + (o.up || 0) - (a < 1.35 ? dist * k * .12 : 0), z: p.L * .47 - M.off, mode: 0, in: 0, yaw: 0, pitch: 0 } };
+
+/* ---- draw ---- */
+const pose = () => { if (room) { room.pose(now, !!(look && look.moved)); return } if (!M) return; roof.constant = lerp(M.air.o.H + 14, M.cut, smooth(0, .75, now.in)); if (M.cabin) M.cabin.visible = now.in > .02; M.air.wingSide.visible = now.in < .45; const e = L ? L.dark : 0; M.air.lamps.forEach(s => { const k = s.userData.kind, on = k === 'strobe' ? (clock % 1.25 < .05 || (clock % 1.25 > .13 && clock % 1.25 < .17)) : k === 'beacon' ? .5 + .5 * Math.sin(clock * 5) > .8 : 1; s.visible = now.in < .4 && (e > .15 ? !!on : k !== 'strobe' && false); s.material.opacity = (k === 'strobe' ? .9 : .55 + .4 * e) * clamp(e * 1.6); }); if (M.air.lit) M.air.lit.material.opacity = smooth(.25, 1, e) * (1 - now.in) * .95; if (M.pose) M.pose(now) };
+const shoot = dst => { R.setRenderTarget(dst || null); R.clear(); R.render(room ? room.scene : scene, cam) };
+const draw = () => { if (!M && !room || !shown || busy) return; pose(); place(); dress(); shoot(); };
+const settle = n => { /* one more pass of the still picture */
+  const w = canvas.width, h = canvas.height; if (!bufA || bufA.width !== w || bufA.height !== h) { bufA && bufA.dispose(); bufB && bufB.dispose(); bufA = target(w, h, true); bufB = target(w, h, false) }
+  const i = n + 1, jx = halton(i, 2) - .5, jy = halton(i, 3) - .5, r = Math.sqrt(halton(i, 5)) * .016, q = halton(i, 7) * 2 * PI; pose(); place(); dress(); cam.setViewOffset(w, h, jx, jy, w, h); aim(r * Math.cos(q), r * Math.sin(q), i); sky.U.seed.value = i * 17.3; shoot(bufA); paste(bufA.texture, bufB, 1 / (n + 1)); cam.clearViewOffset(); if (n >= 7 || n === most() - 1) { R.setRenderTarget(null); paste(bufB.texture, null, 1, 1) }
+};
+const near = (a, b) => Math.abs(a - b) < 1e-3 * (1 + Math.abs(b)), KEYS = Object.keys(now);
+const tick = ts => {
+  raf = 0; if (busy || !shown || document.hidden) return; const dt = Math.min(.05, (ts - lastT) / 1000 || .016); lastT = ts; clock += dt; let moving = 0; const k = still.matches ? 1 : 1 - Math.exp(-dt * (drag ? 22 : 4.2));
+  KEYS.forEach(q => { if (!near(now[q], to[q])) { now[q] = lerp(now[q], to[q], k); moving = 1 } else now[q] = to[q] });
+  if (!room && look && look.fly && !still.matches && now.in < .2) { const g = sky.U.go; if (g.value < look.fly) { g.value = Math.min(look.fly, g.value + dt * .235 * smooth(look.fly, look.fly - 1.2, g.value) + 1e-4); moving = 1 } }
+  if (!room && M && M.air.fans.length && moving && now.in < .3) M.air.fans.forEach(f => f.rotation.z += dt * 9);
+  if (moving) { if (passes || room) { aim(); passes = 0 } if (Math.abs(M && M.lastIn - now.in) > .003) { aim(); M.lastIn = now.in } draw(); idle = 0; opt.onmove && opt.onmove() } else if (idle++ > 5 && passes < most()) { settle(passes++); if (passes === most()) { aim(); opt.onstill && opt.onstill() } }
+  if (moving || passes < most()) raf = requestAnimationFrame(tick);
+};
+const wake = () => { if (busy) return; if (passes) { aim(); } passes = 0; idle = 0; if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(tick) } };
+const size = () => { if (busy) return; const b = canvas.parentElement.getBoundingClientRect(), pr = Math.min(devicePixelRatio || 1, opt.dpr || 3); if (!b.width || !b.height) return; if (W === b.width && H === b.height && R.getPixelRatio() === pr) return; W = b.width; H = b.height; R.setPixelRatio(pr); R.setSize(W, H, false); if (room) { if (look && look.refit && !look.moved) now.dist = to.dist = look.refit(W / H).dist } else if (M && now.mode < .5 && look && look.auto) { const f = frame(look.opts); to.dist = now.dist = f.dist; to.fov = now.fov = f.fov } else if (M && look && look.cab && !look.moved) cabin(look.cab, 1); draw(); wake() };
+new ResizeObserver(size).observe(canvas.parentElement);
+document.addEventListener('visibilitychange', () => document.hidden || wake());
+new IntersectionObserver(e => { shown = e[e.length - 1].isIntersecting; shown && wake() }).observe(canvas);
+
+/* ---- loading a plane ---- */
+const toss = g => g.traverse(q => { q.geometry && q.geometry.dispose(); [].concat(q.material || []).forEach(m => { ['map', 'emissiveMap'].forEach(k => m[k] && !m[k].shared && m[k].dispose()); m.dispose() }) });
+const load = o => { /* o: {type, paint, cabin(M) builds the inside} */
+  if (M) { scene.remove(M.root); toss(M.root) } const a = air.build(o.type, o.paint, { big, clip: roof }), root = new T.Group(), off = o.type.off === undefined ? 0 : o.type.off; a.g.position.set(0, 0, -off); root.add(a.g); scene.add(root); M = { root, air: a, off, cut: o.cut || .5, sideOf: 1, lastIn: -1, seatWin: { x: a.o.r, y: 1, z: 0 } }; if (o.cabin) o.cabin(M, { T, scene, R, roof, A: air }); seatWindow(o.seatZ || a.o.L * .62, 1); return M };
+/* the window beside a seat: z is metres from the nose, side is 1 for the right */
+const seatWindow = (z, side) => { const a = M.air, l = a.windows.filter(w => !a.o.upper || w.y < 2.6), w = l.length ? l.reduce((m, q) => Math.abs(q.z - z) < Math.abs(m.z - z) ? q : m) : { x: a.o.r, y: .5, z }; M.seatWin = { x: (w.x + .05) * side, y: w.y + .03, z: w.z - M.off, nose: w.z } };
+const sun = (el, rel, haze) => { L = sky.light(el, rel, { haze }); if (M) { M.sideOf = Math.sin(rel) >= 0 ? 1 : -1 } scene.environment = sky.mirror(); aim(); if (M) { dress(); draw() } wake(); return L };
+const refresh = () => { scene.environment = sky.mirror(); draw(); wake() };
+/* look into the cabin: v is {whole} or {z, span, up, wide, th, ph} from cabin.js */
+const cabin = (v, jump) => { const q = M.seating.view(v), a = W / H, fov = 30, k = Math.tan(fov * PI / 360), cs = Math.cos(q.ph), need = Math.max(q.tall * (.5 + .5 * cs) / 2 / k, q.wide / 2 / (k * a)) * 1.04; M.seating.names = v.whole; go({ name: 'cabin', cab: v, fly: 0, to: { x: q.x, y: q.y + .4, z: q.z, dist: need + 1, th: q.th, ph: q.ph, fov, mode: 0, in: 1, yaw: 0, pitch: 0 } }, jump) };
+const go = (v, jump) => { if (room && !v.room) { room = null; Object.assign(to, REST); jump = 1; look = null; aim() } look = v; Object.assign(to, v.to); if (jump && !busy) Object.assign(now, to); wake() }, REST = { lean: 0, tray: 0, ahead: 0, door: 0, dim: 0, gap: 0, you: 1, keep: 0 };
+/* one seat close up: r is the room from seat3d.js, v.refit(shape) says how far away to stand */
+const enter = (r, v, jump) => { const fresh = room !== r; room = r; go({ ...v, room: 1, to: { ...REST, mode: 0, in: 0, yaw: 0, pitch: 0, ...v.refit(W / H), ...v.to } }, jump || fresh); aim(); draw() };
+const outside = (o = {}, jump) => go({ name: 'outside', auto: !o.free, opts: o, fly: o.fly === undefined ? 9 : o.fly, to: frame(o) }, jump);
+const window_ = (z, side = 1, jump) => { seatWindow(z, side); const w = M.seatWin, m = M.air.A.wing, tip = M.air.A.tip[0], dz = (tip[2] + tip[3] * .3) - w.nose, dx = tip[0] - Math.abs(w.x), t = clamp(Math.atan2(dz, dx), -.95, .95); go({ name: 'window', fly: 9, to: { mode: 1, yaw: t * .82, pitch: -.1, fov: W / H < 1 ? 62 : 50, in: 0 } }, 1) };
+/* a still at any size, 3840 x 2160 if nothing is said. Drawn in tiles so that a phone can do it too */
+const picture = async (w = 3840, h = 2160, n = 16, view, onstep = () => {}) => {
+  if (busy) throw new Error('already drawing'); busy = 1; const keepNow = { ...now }; try {
+  const keepW = W, keepH = H, pr = R.getPixelRatio(), old = { ...now }, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), tw = Math.min(w, 1920), th = Math.min(h, 1080), a = target(tw, th, true), b = target(tw, th, false), out = target(tw, th, false); W = w; H = h; if (view) Object.assign(now, view); else if (room) { if (look && look.refit && !look.moved) now.dist = look.refit(w / h).dist } else if (now.mode < .5 && now.in < .1) Object.assign(now, { ...frame({ ...(look && look.opts), th: now.th, ph: now.ph }), th: now.th, ph: now.ph });
+  const o8 = new T.WebGLRenderTarget(tw, th, { depthBuffer: false }), px = new Uint8Array(tw * th * 4); let step = 0; const all = Math.ceil(h / th) * Math.ceil(w / tw) * n;
+  for (let ty = 0; ty < h; ty += th) for (let tx = 0; tx < w; tx += tw) { for (let i = 0; i < n; i++) { pose(); place(); sky.U.px.value = cam.fov * D / h; dress(); const jx = halton(i + 1, 2) - .5, jy = halton(i + 1, 3) - .5, r = Math.sqrt(halton(i + 1, 5)) * .016, q = halton(i + 1, 7) * 2 * PI; cam.setViewOffset(w, h, tx + jx, ty + jy, tw, th); aim(r * Math.cos(q), r * Math.sin(q), i + 1); sky.U.seed.value = i * 17.3; shoot(a); paste(a.texture, b, 1 / (i + 1)); onstep(++step / all); await new Promise(k => setTimeout(k)) } paste(b.texture, o8, 1, 1); R.readRenderTargetPixels(o8, 0, 0, tw, th, px); const im = x.createImageData(tw, th); for (let r = 0; r < th; r++) im.data.set(px.subarray((th - 1 - r) * tw * 4, (th - r) * tw * 4), r * tw * 4); x.putImageData(im, tx, ty) }
+  cam.clearViewOffset(); [a, b, out, o8].forEach(t => t.dispose()); W = keepW; H = keepH; R.setRenderTarget(null); return c } finally { busy = 0; Object.assign(now, keepNow); cam.clearViewOffset(); size(); aim(); draw(); wake() } };
+
+/* ---- fingers and mouse ---- */
+let p0 = null, touches = new Map(); const spread = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }; let pinch = 0;
+canvas.style.touchAction = 'pan-y'; canvas.addEventListener('pointerdown', e => { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 2) pinch = spread(); p0 = { x: e.clientX, y: e.clientY, m: 0 }; try { canvas.setPointerCapture(e.pointerId) } catch (_) {} });
+canvas.addEventListener('pointermove', e => { if (!p0 || !touches.has(e.pointerId)) return; const q = touches.get(e.pointerId), dx = e.clientX - q.x, dy = e.clientY - q.y; q.x = e.clientX; q.y = e.clientY; if (touches.size === 2) { const s = spread(); to.dist = clamp(to.dist * pinch / s, ...lim()); pinch = s; look && (look.auto = 0); wake(); return } p0.m += Math.abs(dx) + Math.abs(dy); if (p0.m < 4) return; drag = 1; if (now.mode > .5) { to.yaw = clamp(to.yaw - dx * .0042 * Math.sign(M.seatWin.x), -1.05, 1.05); to.pitch = clamp(to.pitch + dy * .0036, -.62, .3) } else { to.th -= dx * .0085; to.ph = clamp(to.ph - dy * .0055, .12, room ? 1.5 : now.in > .5 ? 1.35 : 2.0) } if (look) look.moved = 1; wake() });
+const up = e => { const tap = p0 && p0.m < 6 && touches.size === 1; touches.delete(e.pointerId); if (!touches.size) { drag = 0; if (tap && e.type === 'pointerup' && opt.ontap) { const b = canvas.getBoundingClientRect(); opt.ontap((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1) } p0 = null } }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; opt.onlost && opt.onlost() }); canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { bufA = bufB = null; opt.onback && opt.onback() }, 60));
+size();
+return { T, R, scene, cam, sky, air, load, sun, cabin, outside, enter, get room() { return room }, window: window_, seatWindow, go, frame, picture, wake, draw, size, refresh, now, to, aim, get M() { return M }, get still() { return passes >= most() }, turn: a => { to.th += a; wake() }, zoom: k => { to.dist = clamp(to.dist * k, ...lim()); wake() } };
+};

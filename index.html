@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KnowMyFlight: see your seat before you fly</title>
+<meta name="claude:search" content="KnowMyFlight, a flight app. Type a flight number to see the plane in 3D over real satellite ground, the view from your seat, every seat rated in five colours and all the cabin classes compared. Also called a seat map or seat guide.">
+<meta name="description" content="Type a flight number to see the plane in 3D, the view from the window and every seat rated from excellent to bad.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#11183d" media="(prefers-color-scheme:dark)">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612+Mono:wght@700&family=B612:wght@400;700&display=swap">
+<link rel="icon" href="icon-180.png"><link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#view" data-do="skip">Skip the 3D picture</a>
+<div id="app">
+  <section id="stage" data-mode="window" aria-label="3D picture">
+    <canvas id="c" tabindex="0" role="img" aria-label="The plane in flight. Use the arrow keys to turn it."></canvas>
+    <div id="flat"></div>
+    <div id="frame" aria-hidden="true"></div>
+    <div class="top"><a class="pill" id="brand" href="#home"></a><div class="row" id="tools"></div></div>
+    <div id="secs" role="group" aria-label="Part of the cabin"></div>
+    <p id="cap" aria-live="polite"></p>
+    <div id="side"></div>
+    <div id="modes"><div role="group" aria-label="How to look"><button type="button" data-do="mode" data-v="outside">Outside</button><button type="button" data-do="mode" data-v="window">Window</button><button type="button" data-do="mode" data-v="cabin">Cabin</button><button type="button" data-do="mode" data-v="seat">Seat</button></div></div>
+    <div id="lean" hidden></div>
+    <div id="shade"><div><p id="shadeText">KnowMyFlight</p><i></i><p id="shadeStep"></p></div></div>
+  </section>
+  <section id="tour" aria-label="Step by step" aria-live="polite"></section>
+  <main id="view" tabindex="-1"><section class="band"><h1>See your seat before you fly</h1><p>Loading the flights and planes.</p><noscript><p>This page needs JavaScript to draw the planes.</p></noscript></section></main>
+  <div id="scrim" data-do="seekoff"></div>
+  <div id="bar">
+    <nav id="nav" aria-label="Pages"></nav>
+    <form id="seek" role="search" data-form="seek" autocomplete="off">
+      <button type="button" class="off" data-do="seekoff" aria-label="Close the search"><svg width="22" height="22" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l14 14M20 6L6 20"/></svg></button>
+      <label class="sr" for="sq">Flight number or plane</label><input id="sq" name="q" data-in="sq" placeholder="BA117 or A380" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="search" maxlength="40" aria-describedby="snote">
+      <button type="button" class="go" data-do="seek" aria-label="Find a flight or a plane" aria-expanded="false" aria-controls="hits"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="11.500" cy="11.500" r="6.500"/><path d="M16.500 16.500L22 22"/></svg></button>
+    </form>
+    <div id="hits" role="region" aria-label="Matches"><p id="serr" role="alert"></p><p id="snote" aria-live="polite"></p><ul></ul><p class="by"><a href="#add">No flight number? Pick two airports</a></p></div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="edition.js"></script>
+<script src="airframe.js"></script>
+<script src="sky.js"></script>
+<script src="stage.js"></script>
+<script src="layout.js"></script>
+<script src="cabin.js"></script>
+<script src="seat3d.js"></script>
+<script src="fit.js"></script>
+<script src="core.js"></script>
+<script src="words.js"></script>
+<script src="globe.js"></script>
+<script src="views.js"></script>
+<script src="labels.js"></script>
+<script src="keys.js"></script>
+<script src="world.js"></script>
+<script src="passport.js"></script>
+<script src="book.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
