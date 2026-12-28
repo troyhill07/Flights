@@ -10,6 +10,7 @@
 /* five ratings */ --l5:#0a7d74;--l4:#58a83c;--l3:#f2c531;--l2:#ee862c;--l1:#cf3040;--i5:#fff;--i4:#10183a;--i3:#10183a;--i2:#10183a;--i1:#fff;--bad:#b3202f;--good:#0a7d74;
 /* type: seven sizes */ --f1:13px;--f2:14px;--f3:16px;--f4:18px;--f5:23px;--f6:30px;--f7:44px;
 /* gaps */ --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;
+/* metal: the keyring's rim and the clip that holds one trip's keys */ --brass:#d2a53c;
 /* corners */ --r1:8px;--r2:14px;--r3:22px;--r4:999px;
 /* height: on the table, over the picture, over everything, under the picture box */ --e1:0 1px 2px rgba(21,27,64,.13),0 10px 24px -8px rgba(21,27,64,.24);--e2:0 2px 10px rgba(10,16,48,.26);--e3:0 10px 44px rgba(10,16,48,.42);--e4:0 8px 26px -6px rgba(10,16,48,.45);
 /* speed */ --m1:.1s;--m2:.3s cubic-bezier(.2,.8,.2,1);
@@ -172,6 +173,13 @@ body.big{--sh:86svh}
 .charm:focus-visible{outline:none}.charm:focus-visible .tag{outline:3px solid #151b40;outline-offset:3px}
 #ringcap{min-height:1.6em;margin:.2em 12px 0;text-align:center;font-weight:700;color:#151b40}.rlist{margin:0;padding-left:1.7em}.rlist li{padding:.35em 0}.rlist li span{display:block;opacity:.75}
 @media(prefers-reduced-motion:reduce){.charm .tag{transition:none}}
+/* the keys page: tonight, the Platinum line, the brands, and one trip's keys clipped together */
+.stays li.trip{display:block;padding:var(--s2) 0}.stays .th{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--s2);margin:0}.stays .th:empty{display:none}.stays .th small{color:var(--soft)}.stays .th.one a{margin-left:62px;min-height:0;padding-bottom:var(--s2)}.stays .th a{margin-left:auto;min-height:44px;display:inline-flex;align-items:center;font-weight:700;color:var(--see)}
+.stays.in{margin:0}.stays li.bunch>.stays.in{margin-left:var(--s1);padding-left:var(--s3);border-left:4px solid var(--brass);border-radius:var(--s1)}.stays.in li.k{border-top:0}
+.nx{font-style:normal;font-size:var(--f1);line-height:1;margin-left:var(--s2);padding:var(--s1) var(--s2);border-radius:var(--r4);background:var(--me);color:var(--me-ink);vertical-align:middle}
+.pl{display:flex;height:var(--s4);margin:var(--s2) 0 var(--s3);border-radius:var(--r4);background:var(--well);overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}.pl i{display:block;height:100%}.pl .s{background:var(--go)}.pl .b{background:repeating-linear-gradient(135deg,var(--soft) 0 4px,var(--well) 4px 8px)}
+.brands{list-style:none;display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s3) 0 0;padding:0}.brands li{display:flex;align-items:baseline;gap:var(--s2);min-height:44px;padding:var(--s2) var(--s3) var(--s2) var(--s4);border-radius:var(--r1);background:var(--well);box-shadow:inset 8px 0 0 var(--c);align-items:center}.brands li span{color:var(--soft);font-size:var(--f2)}.brands li:not(.done){background:none;box-shadow:inset 8px 0 0 var(--c),inset 0 0 0 1px var(--line)}.brands li.done b::after{content:" \2713";color:var(--good)}
+#tonight .row,#plat .btn{margin-top:var(--s2)}
 
 /* the departures board on the Trips page */
 #boardframe{display:block;width:100%;height:min(86svh,920px);min-height:520px;border:0;border-radius:14px;background:#101216}
