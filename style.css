@@ -158,6 +158,20 @@ body.big{--sh:86svh}
 .morebtn{display:none}
 @media(max-width:899px){#seatcard:not(.open) .why p:first-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-bottom:2px}#seatcard:not(.open) .kit{display:none}.morebtn{display:block;min-height:44px;padding:0 8px 0 0;margin:-8px 0 0;color:var(--see);font-weight:700;font-size:var(--f2);text-decoration:underline;text-underline-offset:3px}.morebtn[hidden]{display:none}}
 @media(max-width:899px) and (orientation:portrait){body.seatmode:not(.big):not(.nostage){--sh:clamp(320px,46svh,520px)}}
+/* the keyring */
+.seg a{min-width:72px}#ringbox{position:relative;margin:0 calc(var(--s3)*-1);padding:calc(62px + env(safe-area-inset-top)) 0 12px;background:#a9b1d3;border-radius:0 0 28px 28px;overflow:hidden;box-shadow:0 8px 26px -6px rgba(10,16,48,.45)}#ringbox .seg{position:absolute;left:50%;top:calc(10px + env(safe-area-inset-top));translate:-50%;z-index:120}
+#ring{position:relative;margin:0 auto;touch-action:pan-y;user-select:none;-webkit-user-select:none}#ring .rs{position:absolute;left:0;top:0;filter:drop-shadow(0 3px 3px rgba(21,27,64,.3))}
+.charm{position:absolute;pointer-events:none;display:flex;flex-direction:column;align-items:center;transform-origin:50% 5px;padding:0;margin:0;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;filter:drop-shadow(0 2px 2px rgba(21,27,64,.32))}.charm .cl{display:block;margin-bottom:-3px}.charm .tag{pointer-events:auto}
+.charm .tag{position:relative;display:block;width:var(--w);height:calc(var(--w)*.72);transform-style:preserve-3d;transition:transform .5s cubic-bezier(.3,1.4,.5,1)}
+.charm .fr,.charm .bk{position:absolute;inset:0;border-radius:4px;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:2.5px solid #d2a53c;box-shadow:inset 0 0 0 1px #f6e3a1,inset 0 0 0 2px rgba(120,84,10,.55);overflow:hidden;background:#d2a53c}
+.charm .fr img{display:block;width:100%;height:100%;object-fit:cover}.charm .fr i{display:grid;place-items:center;height:100%;font-style:normal;font-size:calc(var(--w)*.9);line-height:1}
+.charm .fr::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.5) 0,rgba(255,255,255,0) 38%,rgba(255,255,255,0) 70%,rgba(0,0,0,.16) 100%)}
+.charm .bk{transform:rotateY(180deg);display:grid;place-content:center;gap:1px;text-align:center;background:linear-gradient(135deg,#f6e3a1,#c9992e 55%,#eacb74);color:#3d2b05;padding:2px}.charm .bk b{font-size:7px;line-height:1.05;text-transform:uppercase;overflow-wrap:anywhere}.charm .bk small{font-size:6px;line-height:1.1}
+.charm.on{z-index:99!important}.charm.on .tag{transform:translateY(4px) rotateY(180deg) scale(2.1)}
+.charm.next .fr{border-style:dashed;background:none;box-shadow:none}.charm.next .fr img,.charm.next .fr i{opacity:.4;filter:grayscale(.7)}.charm.next .fr::after{display:none}
+.charm:focus-visible{outline:none}.charm:focus-visible .tag{outline:3px solid #151b40;outline-offset:3px}
+#ringcap{min-height:1.6em;margin:.2em 12px 0;text-align:center;font-weight:700;color:#151b40}.rlist{margin:0;padding-left:1.7em}.rlist li{padding:.35em 0}.rlist li span{display:block;opacity:.75}
+@media(prefers-reduced-motion:reduce){.charm .tag{transition:none}}
 
 /* the departures board on the Trips page */
 #boardframe{display:block;width:100%;height:min(86svh,920px);min-height:520px;border:0;border-radius:14px;background:#101216}
